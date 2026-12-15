@@ -40,7 +40,7 @@ class Add_User_Capability extends Ability_Definition {
 				'category'            => 'acrossai-users',
 				'execute_callback'    => array( $this, 'execute' ),
 				'permission_callback' => static function (): bool {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'promote_users' );
 				},
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -119,6 +119,19 @@ class Add_User_Capability extends Ability_Definition {
 			return array(
 				'success' => false,
 				'message' => __( 'capability is required.', 'acrossai-abilities-manager' ),
+			);
+		}
+
+		// Per-target gate: core withholds edit_user for a target the caller may not
+		// touch (a super admin, or any user when the caller lacks manage_network_users).
+		if ( ! current_user_can( 'edit_user', $user_id ) ) {
+			return array(
+				'success'        => false,
+				'user_id'        => $user_id,
+				'capability'     => $capability,
+				'blocked_reason' => 'insufficient_capability',
+				/* translators: %d: user id */
+				'message'        => sprintf( __( 'You are not allowed to edit user #%d.', 'acrossai-abilities-manager' ), $user_id ),
 			);
 		}
 

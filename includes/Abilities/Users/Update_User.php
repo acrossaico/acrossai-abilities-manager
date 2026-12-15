@@ -36,7 +36,7 @@ class Update_User extends Ability_Definition {
 				'category'            => 'acrossai-users',
 				'execute_callback'    => array( $this, 'execute' ),
 				'permission_callback' => static function (): bool {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'edit_users' );
 				},
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -143,6 +143,16 @@ class Update_User extends Ability_Definition {
 				'success' => false,
 				/* translators: %s: user identifier */
 				'message' => sprintf( __( 'No user found matching "%s".', 'acrossai-abilities-manager' ), (string) $input['user'] ),
+			);
+		}
+
+		// Per-target gate: core withholds edit_user for a target the caller may not touch
+		// (a super admin, or any user when the caller lacks manage_network_users).
+		if ( ! current_user_can( 'edit_user', (int) $user->ID ) ) {
+			return array(
+				'success' => false,
+				/* translators: %s: user login */
+				'message' => sprintf( __( 'You are not allowed to edit the user "%s".', 'acrossai-abilities-manager' ), $user->user_login ),
 			);
 		}
 

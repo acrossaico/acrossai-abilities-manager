@@ -34,7 +34,7 @@ class Delete_User extends Ability_Definition {
 				'category'            => 'acrossai-users',
 				'execute_callback'    => array( $this, 'execute' ),
 				'permission_callback' => static function (): bool {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'delete_users' );
 				},
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -102,6 +102,16 @@ class Delete_User extends Ability_Definition {
 				'success' => false,
 				/* translators: %s: user identifier */
 				'message' => sprintf( __( 'No user found matching "%s".', 'acrossai-abilities-manager' ), (string) $input['user'] ),
+			);
+		}
+
+		// Per-target gate: on multisite core withholds delete_user from everyone
+		// but a super admin, however many capabilities the subsite role carries.
+		if ( ! current_user_can( 'delete_user', (int) $user->ID ) ) {
+			return array(
+				'success' => false,
+				/* translators: %s: user login */
+				'message' => sprintf( __( 'You are not allowed to delete the user "%s".', 'acrossai-abilities-manager' ), $user->user_login ),
 			);
 		}
 
