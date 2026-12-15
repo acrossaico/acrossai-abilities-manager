@@ -144,6 +144,14 @@ class Edit_Wp_Config extends Ability_Definition {
 			);
 		}
 
+		// The schema promises a scalar; anything else never reaches the rewrite.
+		if ( ! is_scalar( $value ) ) {
+			return array(
+				'success' => false,
+				'message' => __( 'Invalid constant value.', 'acrossai-abilities-manager' ),
+			);
+		}
+
 		$config_path = $this->locate_wp_config( $fs );
 
 		if ( null === $config_path ) {
@@ -154,9 +162,8 @@ class Edit_Wp_Config extends Ability_Definition {
 		}
 
 		$raw     = $fs->get_contents( $config_path );
-		$escaped = addslashes( $value );
-		$pattern = "/define\(\s*(['\"])" . preg_quote( $name, '/' ) . "\\1\s*,\s*(?:'[^']*'|\"[^\"]*\"|[^)]+)\s*\)/";
-		$updated = preg_replace( $pattern, "define( '{$name}', '{$escaped}' )", $raw, -1, $count );
+		$count   = 0;
+		$updated = self::rewrite_constant( (string) $raw, $name, (string) $value, $count );
 
 		if ( 0 === $count ) {
 			return array(
@@ -212,6 +219,37 @@ class Edit_Wp_Config extends Ability_Definition {
 			/* translators: constant name */
 			'message'     => sprintf( __( 'Constant %s updated.', 'acrossai-abilities-manager' ), $name ),
 			'backup_path' => $backup_path,
+		);
+	}
+
+	/**
+	 * Rewrite every define() of one constant, inserting the value as a literal.
+	 *
+	 * The replacement text is built inside the callback so PCRE never parses
+	 * it. Passed as a replacement string it would expand $1 / \1 / ${1} as
+	 * backreferences, and addslashes() does not escape '$' — a value such as
+	 * `$1.$_GET[0]($_GET[1]).$1` would borrow group 1 (the quote character)
+	 * to break out of the quotes it is meant to sit inside and become
+	 * executable PHP in wp-config.php.
+	 *
+	 * @param string $raw   Current wp-config.php contents.
+	 * @param string $name  Validated constant name.
+	 * @param string $value Caller-supplied value.
+	 * @param int    $count Receives the number of definitions rewritten.
+	 * @return string
+	 */
+	private static function rewrite_constant( string $raw, string $name, string $value, int &$count ): string {
+		$escaped = addslashes( $value );
+		$pattern = "/define\(\s*(['\"])" . preg_quote( $name, '/' ) . "\\1\s*,\s*(?:'[^']*'|\"[^\"]*\"|[^)]+)\s*\)/";
+
+		return (string) preg_replace_callback(
+			$pattern,
+			static function () use ( $name, $escaped ): string {
+				return "define( '{$name}', '{$escaped}' )";
+			},
+			$raw,
+			-1,
+			$count
 		);
 	}
 
