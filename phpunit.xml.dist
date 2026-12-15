@@ -423,6 +423,9 @@
 		<testsuite name="user-abilities-capability-gates-unit">
 			<file>tests/phpunit/abilities/Test_User_Abilities_Capability_Gates.php</file>
 		</testsuite>
+		<testsuite name="update-user-protected-meta-unit">
+			<file>tests/phpunit/abilities/Test_Update_User_Protected_Meta.php</file>
+		</testsuite>
 		<testsuite name="site-health-admin-includes-unit">
 			<file>tests/phpunit/abilities/Test_Site_Health_Admin_Includes.php</file>
 		</testsuite>

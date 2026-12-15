@@ -1154,6 +1154,38 @@ if ( ! function_exists( 'delete_post_meta' ) ) {
 	}
 }
 
+if ( ! function_exists( 'update_user_meta' ) ) {
+	/**
+	 * Stub: write into $__acrossai_test_user_meta, the store the user-meta tests read.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $key     Meta key.
+	 * @param mixed  $value   Meta value.
+	 * @return bool
+	 */
+	function update_user_meta( int $user_id, string $key, mixed $value ): bool {
+		global $__acrossai_test_user_meta;
+		if ( ! is_array( $__acrossai_test_user_meta ) ) {
+			$__acrossai_test_user_meta = array();
+		}
+		$__acrossai_test_user_meta[ $user_id ][ $key ] = $value;
+		return true;
+	}
+}
+
+if ( ! function_exists( 'is_protected_meta' ) ) {
+	/**
+	 * Stub: mirrors core's is_protected_meta() — an underscore prefix marks a key protected.
+	 *
+	 * @param  string $meta_key  Meta key.
+	 * @param  string $meta_type Object type the key belongs to.
+	 * @return bool
+	 */
+	function is_protected_meta( string $meta_key, string $meta_type = '' ): bool {
+		return str_starts_with( $meta_key, '_' );
+	}
+}
+
 if ( ! function_exists( 'get_post' ) ) {
 	/**
 	 * Stub: resolve a post from $__acrossai_test_posts.
