@@ -113,6 +113,17 @@ if ( ! function_exists( 'wp_get_upload_dir' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_upload_dir' ) ) {
+	/** Stub: wp_get_upload_dir() plus the baseurl Backups_Storage reads. */
+	function wp_upload_dir( ?string $time = null, bool $create_dir = true, bool $refresh_cache = false ): array {
+		return array(
+			'basedir' => WP_CONTENT_DIR . '/uploads',
+			'baseurl' => 'http://example.org/wp-content/uploads',
+			'error'   => false,
+		);
+	}
+}
+
 if ( ! function_exists( 'add_action' ) ) {
 	/**
 	 * Stub: no-op hook registration for unit tests.
@@ -806,6 +817,27 @@ if ( ! function_exists( 'wp_rand' ) ) {
 			$max = mt_getrandmax();
 		}
 		return mt_rand( $min, $max );
+	}
+}
+
+if ( ! function_exists( 'wp_generate_password' ) ) {
+	/**
+	 * Stub: CSPRNG-backed token generator over WordPress core's alphabet, so
+	 * tests can assert the randomness Backups_Storage asks for.
+	 */
+	function wp_generate_password( int $length = 12, bool $special_chars = true, bool $extra_special_chars = false ): string {
+		$chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+		if ( $special_chars ) {
+			$chars .= '!@#$%^&*()';
+		}
+		if ( $extra_special_chars ) {
+			$chars .= '-_ []{}<>~`+=,.;:/?|';
+		}
+		$password = '';
+		for ( $i = 0; $i < $length; $i++ ) {
+			$password .= $chars[ random_int( 0, strlen( $chars ) - 1 ) ];
+		}
+		return $password;
 	}
 }
 

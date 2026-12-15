@@ -85,8 +85,9 @@ class Test_Feature_042_Core_Update extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The new scheme composes `{slug}-{unix}-{ms}.zip` — driven by
-	 * microtime(true) + two helpers.
+	 * The new scheme composes `{slug}-{unix}-{ms}-{random}.zip` — driven by
+	 * microtime(true) + three helpers. The random segment is the security
+	 * half: the clock-derived segments are guessable on their own.
 	 *
 	 * @return void
 	 */
@@ -107,10 +108,15 @@ class Test_Feature_042_Core_Update extends WP_UnitTestCase {
 			$src,
 			'random_backup_filename must delegate time resolution to filename_time_segments().'
 		);
-		$this->assertMatchesRegularExpression(
-			"/\\\$slug\s*\\.\s*'-'\s*\\.\s*\\\$unix\s*\\.\s*'-'\s*\\.\s*\\\$ms\s*\\.\s*'\\.zip'/",
+		$this->assertStringContainsString(
+			'filename_random_segment',
 			$src,
-			'The final concatenation must be {slug}-{unix}-{ms}.zip.'
+			'random_backup_filename must delegate the unguessable segment to filename_random_segment().'
+		);
+		$this->assertMatchesRegularExpression(
+			"/\\\$slug\s*\\.\s*'-'\s*\\.\s*\\\$unix\s*\\.\s*'-'\s*\\.\s*\\\$ms\s*\\.\s*'-'\s*\\.\s*self::filename_random_segment\(\)\s*\\.\s*'\\.zip'/",
+			$src,
+			'The final concatenation must be {slug}-{unix}-{ms}-{random}.zip.'
 		);
 	}
 
