@@ -302,6 +302,63 @@ class Test_Boot_Resilience extends WP_UnitTestCase {
 	}
 
 	// =========================================================================
+	// Activation must load the tree it is about to use
+	// =========================================================================
+
+	/**
+	 * `acrossai_abilities_manager_activate()` must require the Composer
+	 * autoloader before it requires the activator.
+	 *
+	 * 0.0.46 moved the bootstrap off file scope onto `plugins_loaded` at
+	 * PHP_INT_MIN so the load gate could be consulted. That action has long
+	 * since fired by the time WordPress dispatches an activation request, so
+	 * the bootstrap never runs and nothing registers the autoloader —
+	 * `AcrossAI_Activator::activate()` then fatals on its first statement,
+	 * `new AcrossAI_Abilities_Table()`. Core writes `active_plugins` AFTER the
+	 * activation hook, so the fatal leaves the plugin installed, inactive and
+	 * table-less, and the failure surfaces to Quick Connect as an unparseable
+	 * REST response rather than as an error.
+	 *
+	 * The ORDER is the contract, not merely the presence of both requires.
+	 *
+	 * @return void
+	 */
+	public function test_activation_callback_loads_autoloader_before_activator(): void {
+		$this->assertSame(
+			1,
+			preg_match(
+				'/function\s+acrossai_abilities_manager_activate\s*\(\s*\)\s*\{.*?'
+					. 'require_once\s+plugin_dir_path\s*\(\s*__FILE__\s*\)\s*\.\s*\'vendor\/autoload_packages\.php\'.*?'
+					. 'require_once\s+plugin_dir_path\s*\(\s*__FILE__\s*\)\s*\.\s*\'includes\/AcrossAI_Activator\.php\'/s',
+				$this->entry_source
+			),
+			'acrossai_abilities_manager_activate() must require vendor/autoload_packages.php BEFORE includes/AcrossAI_Activator.php — plugins_loaded has already fired during an activation request, so nothing else has loaded the tree.'
+		);
+	}
+
+	/**
+	 * The autoloader require must sit behind the load gate, not in front of it.
+	 *
+	 * A plugin carrying this tree itself already owns the tables and the
+	 * migrations; loading a second copy of the autoloader into that request is
+	 * exactly what the gate exists to prevent.
+	 *
+	 * @return void
+	 */
+	public function test_activation_autoloader_require_sits_behind_the_load_gate(): void {
+		$this->assertSame(
+			1,
+			preg_match(
+				'/function\s+acrossai_abilities_manager_activate\s*\(\s*\)\s*\{.*?'
+					. 'if\s*\(\s*!\s*acrossai_abilities_manager_should_load\s*\(\s*\)\s*\)\s*\{\s*return;\s*\}.*?'
+					. 'require_once\s+plugin_dir_path\s*\(\s*__FILE__\s*\)\s*\.\s*\'vendor\/autoload_packages\.php\'/s',
+				$this->entry_source
+			),
+			'The autoloader require must come AFTER the should_load() gate returns early.'
+		);
+	}
+
+	// =========================================================================
 	// T012 — Activation guard at priority 1 (SEC-002 ordering contract)
 	// =========================================================================
 
