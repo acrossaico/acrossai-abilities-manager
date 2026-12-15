@@ -194,11 +194,17 @@ final class AcrossAI_Ability_Override_Processor {
 	/**
 	 * Detect whether the current request targets the Manager's own REST namespace.
 	 *
-	 * Performance optimisation only — NOT an access-control gate. Even if a spoofed URI
-	 * triggers PATH A treatment the only consequence is that override injection is skipped;
-	 * all REST routes remain protected by check_permission() independently.
+	 * This IS an access-control gate. The note here said it was not, which held only while each
+	 * ability's own callback was still the real lock — since Feature 115 the permission floor, the
+	 * site_allowed kill switch and the access-control rules are all installed by the hooks boot()
+	 * registers on PATH B alone, so anything that reaches PATH A is unlocked.
 	 *
-	 * Detection is URI-path-based only. REQUEST_METHOD is NOT used as a gate (SEC-PLAN-001)
+	 * The route is therefore resolved the way WordPress itself resolves it (WP::parse_request):
+	 * a `rest_route` parameter decides on its own, and only in its absence does the request path
+	 * decide. REQUEST_URI is never matched as a whole — it carries the query string, so appending
+	 * `?x=/wp-json/acrossai/v1/` to any URL used to be read as a Manager route.
+	 *
+	 * Detection is route-based only. REQUEST_METHOD is NOT used as a gate (SEC-PLAN-001)
 	 * so that Manager GET requests are correctly classified as PATH A.
 	 *
 	 * Memoized across repeated calls within the same request lifecycle.
@@ -229,15 +235,57 @@ final class AcrossAI_Ability_Override_Processor {
 			return false;
 		}
 
+		$namespace = (string) apply_filters( 'acrossai_manager_rest_namespace', ACROSSAI_MANAGER_REST_NAMESPACE );
+		$route     = self::requested_rest_route();
+
+		self::$is_manager = ( '' !== $route ) &&
+			0 === strpos( $route, '/' . trim( $namespace, '/' ) . '/' );
+
+		return self::$is_manager;
+	}
+
+	/**
+	 * The REST route this request will be dispatched to, as WordPress resolves it.
+	 *
+	 * Core reads `rest_route` from the body first, then the query string, and only then from the
+	 * path its rewrite rule matched (WP::parse_request) — so a parameter can point a request at one
+	 * route while its path still names another. The same order is honoured here, or the path alone
+	 * would be enough to claim PATH A for a call that runs somewhere else entirely.
+	 *
+	 * The path is read without its query string and anchored at the site's REST base, so neither a
+	 * query parameter nor a '/wp-json/' appearing deeper in the path can stand in for the real one.
+	 *
+	 * @since  0.0.47
+	 * @return string Route with a leading slash, or '' when this request names none.
+	 */
+	private static function requested_rest_route(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification -- Reads which route is being asked for; changes nothing.
+		$named = $_POST['rest_route'] ?? $_GET['rest_route'] ?? null;
+
+		if ( null !== $named ) {
+			// Sent but unreadable — an array, say — still means the path is not what core will
+			// dispatch, so the path cannot answer for this request either.
+			$route = is_string( $named ) ? sanitize_text_field( wp_unslash( $named ) ) : '';
+
+			return '' === $route ? '' : '/' . ltrim( $route, '/' );
+		}
+
 		$uri = isset( $_SERVER['REQUEST_URI'] )
 			? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) )
 			: '';
 
-		$namespace        = (string) apply_filters( 'acrossai_manager_rest_namespace', ACROSSAI_MANAGER_REST_NAMESPACE );
-		self::$is_manager = ( '' !== $uri ) &&
-			false !== strpos( $uri, '/' . rest_get_url_prefix() . '/' . $namespace . '/' );
+		if ( '' === $uri ) {
+			return '';
+		}
 
-		return self::$is_manager;
+		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
+		$base = '/' . ltrim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' ) . rest_get_url_prefix() . '/';
+
+		if ( 0 !== strpos( $path, $base ) ) {
+			return '';
+		}
+
+		return '/' . ltrim( substr( $path, strlen( $base ) ), '/' );
 	}
 
 	/**

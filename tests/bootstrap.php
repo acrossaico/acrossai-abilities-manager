@@ -2195,3 +2195,34 @@ if ( ! function_exists( 'acrossai_test_http_response' ) ) {
 		return is_array( $response ) ? (string) ( $response['body'] ?? '' ) : '';
 	}
 }
+
+// Request-context stubs for the PATH A / PATH B route check in
+// AcrossAI_Ability_Override_Processor::is_manager_rest_request(). The home URL is read from the
+// test-owned options global so a subdirectory install can be staged.
+if ( ! function_exists( 'home_url' ) ) {
+	/** Stub: the site's home URL, seeded via $__acrossai_test_options['home']. */
+	function home_url( string $path = '', ?string $scheme = null ): string {
+		return rtrim( (string) get_option( 'home', 'https://example.test' ), '/' ) . '/' . ltrim( $path, '/' );
+	}
+}
+
+if ( ! function_exists( 'rest_get_url_prefix' ) ) {
+	/** Stub: core's default REST prefix. */
+	function rest_get_url_prefix(): string {
+		return 'wp-json';
+	}
+}
+
+if ( ! function_exists( 'wp_doing_cron' ) ) {
+	/** Stub: unit tests are never a cron request. */
+	function wp_doing_cron(): bool {
+		return false;
+	}
+}
+
+if ( ! function_exists( 'wp_doing_ajax' ) ) {
+	/** Stub: unit tests are never an admin-ajax request. */
+	function wp_doing_ajax(): bool {
+		return false;
+	}
+}
