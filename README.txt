@@ -5,7 +5,7 @@ Tags: abilities, ai assistant, chatgpt, claude, mcp
 Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.0.46
+Stable tag: 0.0.47
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -245,6 +245,12 @@ A few admin-only actions can cause an external service to receive data — all d
 No data is sent to any external server without an administrator action, and the plugin loads no external script into wp-admin.
 == Changelog ==
 
+= 0.0.47 - 2026-12-16 =
+
+* **Fixed: activating this plugin could fail outright, leaving it installed but switched off.** Activation ran before the plugin had loaded its own code, so the first thing it reached — the routine that creates its database tables — referred to a class that had never been read, and activation stopped there. WordPress records a plugin as active only after that routine finishes, so the plugin stayed inactive and its tables were never created. Activating again did the same thing.
+* **Where it showed up.** Activating from the Plugins screen usually worked, because another plugin's loader could see which plugin was being switched on and read this one's code for it. Nothing can see that outside the Plugins screen, so anything activating this plugin another way — AcrossAI MCP Manager's Quick Connect wizard, WP-CLI, a setup script — hit the failure every time. On a site where no other plugin provides that loader, the Plugins screen failed too.
+* **The fix.** Activation now loads this plugin's own code before it does anything else, instead of relying on another plugin to have done it. If you have been unable to activate this plugin, update and activate it again — there is nothing to clean up first, because the failed attempts left nothing behind.
+
 = 0.0.46 - 2026-11-26 =
 
 * **Added: this plugin can now step aside for AcrossAI MCP Manager.** MCP Manager has absorbed everything this plugin does, so on a site running both, every ability, Toolset and settings screen was being declared twice. MCP Manager can now switch this plugin off from the inside: it loads no code at all — no abilities, no admin screens, not even its own settings — and MCP Manager serves the same abilities in its place. Nothing is lost and nothing needs reconnecting; your abilities, overrides and access rules are read from the same tables either way.
@@ -305,6 +311,9 @@ No data is sent to any external server without an administrator action, and the 
 Every release before 0.0.42 is recorded in full at https://acrossai.co/changelog/acrossai-abilities-manager/ and in changelog.txt, shipped inside the plugin.
 
 == Upgrade Notice ==
+
+= 0.0.47 =
+Fixes activation failing and leaving the plugin installed but switched off, with its database tables never created. It affected anything activating this plugin outside the Plugins screen — AcrossAI MCP Manager's Quick Connect wizard, WP-CLI, a setup script — and the Plugins screen too on sites without another plugin providing the same loader. If activation has been failing for you, update and activate again; the failed attempts left nothing behind to clean up. No database change and no breaking changes.
 
 = 0.0.46 =
 Lets AcrossAI MCP Manager take over. If you run both plugins, MCP Manager now switches this one off from the inside so nothing is registered twice, and serves the same abilities itself — your abilities, overrides and access rules are untouched and nothing needs reconnecting. On a site without MCP Manager nothing changes at all.
