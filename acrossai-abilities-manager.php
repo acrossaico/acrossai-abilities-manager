@@ -112,6 +112,16 @@ function acrossai_abilities_manager_activate() {
 		return;
 	}
 
+	// An activation request reaches this callback LONG after `plugins_loaded`
+	// has fired, so the PHP_INT_MIN bootstrap at the foot of this file — the
+	// only thing that loads this tree — never ran. Nothing has registered the
+	// Composer autoloader, and the activator's very first statement names an
+	// autoloaded class. Load it here or activation fatals before it begins.
+	//
+	// The Feature 038 guard on `activate_` priority 1 asserts this file EXISTS;
+	// it deliberately does not load it, because a missing autoloader must stop
+	// activation rather than be papered over. Both checks are needed.
+	require_once plugin_dir_path( __FILE__ ) . 'vendor/autoload_packages.php';
 	require_once plugin_dir_path( __FILE__ ) . 'includes/AcrossAI_Activator.php';
 	Includes\AcrossAI_Activator::activate();
 }
