@@ -113,6 +113,17 @@ if ( ! function_exists( 'wp_get_upload_dir' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_upload_dir' ) ) {
+	/** Stub: wp_get_upload_dir() plus the baseurl Backups_Storage reads. */
+	function wp_upload_dir( ?string $time = null, bool $create_dir = true, bool $refresh_cache = false ): array {
+		return array(
+			'basedir' => WP_CONTENT_DIR . '/uploads',
+			'baseurl' => 'http://example.org/wp-content/uploads',
+			'error'   => false,
+		);
+	}
+}
+
 if ( ! function_exists( 'add_action' ) ) {
 	/**
 	 * Stub: no-op hook registration for unit tests.
@@ -809,6 +820,27 @@ if ( ! function_exists( 'wp_rand' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_generate_password' ) ) {
+	/**
+	 * Stub: CSPRNG-backed token generator over WordPress core's alphabet, so
+	 * tests can assert the randomness Backups_Storage asks for.
+	 */
+	function wp_generate_password( int $length = 12, bool $special_chars = true, bool $extra_special_chars = false ): string {
+		$chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+		if ( $special_chars ) {
+			$chars .= '!@#$%^&*()';
+		}
+		if ( $extra_special_chars ) {
+			$chars .= '-_ []{}<>~`+=,.;:/?|';
+		}
+		$password = '';
+		for ( $i = 0; $i < $length; $i++ ) {
+			$password .= $chars[ random_int( 0, strlen( $chars ) - 1 ) ];
+		}
+		return $password;
+	}
+}
+
 if ( ! function_exists( 'get_transient' ) ) {
 	/** Feature 067 stub — in-memory transient store. */
 	function get_transient( string $key ) {
@@ -1151,6 +1183,38 @@ if ( ! function_exists( 'delete_post_meta' ) ) {
 		global $__acrossai_test_post_meta;
 		unset( $__acrossai_test_post_meta[ $post_id ][ $key ] );
 		return true;
+	}
+}
+
+if ( ! function_exists( 'update_user_meta' ) ) {
+	/**
+	 * Stub: write into $__acrossai_test_user_meta, the store the user-meta tests read.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $key     Meta key.
+	 * @param mixed  $value   Meta value.
+	 * @return bool
+	 */
+	function update_user_meta( int $user_id, string $key, mixed $value ): bool {
+		global $__acrossai_test_user_meta;
+		if ( ! is_array( $__acrossai_test_user_meta ) ) {
+			$__acrossai_test_user_meta = array();
+		}
+		$__acrossai_test_user_meta[ $user_id ][ $key ] = $value;
+		return true;
+	}
+}
+
+if ( ! function_exists( 'is_protected_meta' ) ) {
+	/**
+	 * Stub: mirrors core's is_protected_meta() — an underscore prefix marks a key protected.
+	 *
+	 * @param  string $meta_key  Meta key.
+	 * @param  string $meta_type Object type the key belongs to.
+	 * @return bool
+	 */
+	function is_protected_meta( string $meta_key, string $meta_type = '' ): bool {
+		return str_starts_with( $meta_key, '_' );
 	}
 }
 
@@ -2193,5 +2257,36 @@ if ( ! function_exists( 'acrossai_test_http_response' ) ) {
 	/** Stub: mirrors WP's accessor for the body. */
 	function wp_remote_retrieve_body( mixed $response ): string {
 		return is_array( $response ) ? (string) ( $response['body'] ?? '' ) : '';
+	}
+}
+
+// Request-context stubs for the PATH A / PATH B route check in
+// AcrossAI_Ability_Override_Processor::is_manager_rest_request(). The home URL is read from the
+// test-owned options global so a subdirectory install can be staged.
+if ( ! function_exists( 'home_url' ) ) {
+	/** Stub: the site's home URL, seeded via $__acrossai_test_options['home']. */
+	function home_url( string $path = '', ?string $scheme = null ): string {
+		return rtrim( (string) get_option( 'home', 'https://example.test' ), '/' ) . '/' . ltrim( $path, '/' );
+	}
+}
+
+if ( ! function_exists( 'rest_get_url_prefix' ) ) {
+	/** Stub: core's default REST prefix. */
+	function rest_get_url_prefix(): string {
+		return 'wp-json';
+	}
+}
+
+if ( ! function_exists( 'wp_doing_cron' ) ) {
+	/** Stub: unit tests are never a cron request. */
+	function wp_doing_cron(): bool {
+		return false;
+	}
+}
+
+if ( ! function_exists( 'wp_doing_ajax' ) ) {
+	/** Stub: unit tests are never an admin-ajax request. */
+	function wp_doing_ajax(): bool {
+		return false;
 	}
 }

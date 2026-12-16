@@ -30,11 +30,11 @@ class Reset_User_Password extends Ability_Definition {
 			'name' => 'users/reset-user-password',
 			'args' => array(
 				'label'               => __( 'Reset User Password', 'acrossai-abilities-manager' ),
-				'description'         => __( 'Send a password reset email to a user, or set a new password directly. Email notification is configurable.', 'acrossai-abilities-manager' ),
+				'description'         => __( 'Send a password reset email to a user, or set a new password directly. A reset link is only ever mailed to the user, never returned to the caller.', 'acrossai-abilities-manager' ),
 				'category'            => 'acrossai-users',
 				'execute_callback'    => array( $this, 'execute' ),
 				'permission_callback' => static function (): bool {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'edit_users' );
 				},
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -56,7 +56,7 @@ class Reset_User_Password extends Ability_Definition {
 						'send_email' => array(
 							'type'        => 'boolean',
 							'default'     => true,
-							'description' => __( 'Whether to email the user. With method=email, false returns the reset link in the response instead. With method=direct, false skips the password-change notice.', 'acrossai-abilities-manager' ),
+							'description' => __( 'Whether to email the user. method=email requires true, because the reset link is only ever mailed. With method=direct, false skips the password-change notice.', 'acrossai-abilities-manager' ),
 						),
 					),
 					'required'             => array( 'user' ),
@@ -70,7 +70,6 @@ class Reset_User_Password extends Ability_Definition {
 						'method'             => array( 'type' => 'string' ),
 						'user_id'            => array( 'type' => 'integer' ),
 						'email_sent'         => array( 'type' => 'boolean' ),
-						'reset_link'         => array( 'type' => 'string' ),
 						'generated_password' => array( 'type' => 'string' ),
 					),
 				),
@@ -116,6 +115,16 @@ class Reset_User_Password extends Ability_Definition {
 				'success' => false,
 				/* translators: %s: user identifier */
 				'message' => sprintf( __( 'No user found matching "%s".', 'acrossai-abilities-manager' ), (string) $input['user'] ),
+			);
+		}
+
+		// Per-target gate: core withholds edit_user for a target the caller may not
+		// touch (a super admin, or any user when the caller lacks manage_network_users).
+		if ( ! current_user_can( 'edit_user', (int) $user->ID ) ) {
+			return array(
+				'success' => false,
+				/* translators: %s: user login */
+				'message' => sprintf( __( 'You are not allowed to edit the user "%s".', 'acrossai-abilities-manager' ), $user->user_login ),
 			);
 		}
 
@@ -178,7 +187,11 @@ class Reset_User_Password extends Ability_Definition {
 	}
 
 	/**
-	 * Generate a password reset link, optionally emailing it via WordPress.
+	 * Mail the user a password reset link via WordPress.
+	 *
+	 * The link is a bearer credential: anyone holding it can sign in as that
+	 * user. It is therefore only ever sent to the user's own address, never
+	 * handed back to the caller, so send_email=false has nothing to do here.
 	 *
 	 * @param \WP_User $user
 	 * @param bool     $send_email
@@ -209,32 +222,12 @@ class Reset_User_Password extends Ability_Definition {
 			);
 		}
 
-		$key = get_password_reset_key( $user );
-
-		if ( is_wp_error( $key ) ) {
-			return array(
-				'success'    => false,
-				/* translators: %s: error message */
-				'message'    => sprintf( __( 'Failed to generate reset link: %s', 'acrossai-abilities-manager' ), $key->get_error_message() ),
-				'method'     => 'email',
-				'user_id'    => (int) $user->ID,
-				'email_sent' => false,
-			);
-		}
-
-		$reset_link = network_site_url(
-			'wp-login.php?action=rp&key=' . rawurlencode( $key ) . '&login=' . rawurlencode( $user->user_login ),
-			'login'
-		);
-
 		return array(
-			'success'    => true,
-			/* translators: %s: user login */
-			'message'    => sprintf( __( 'Password reset link generated for "%s" (no email sent).', 'acrossai-abilities-manager' ), $user->user_login ),
+			'success'    => false,
+			'message'    => __( 'A reset link signs the holder in as that user, so it is never returned in the response. Use send_email=true to mail it to the user, or method=direct to set a password.', 'acrossai-abilities-manager' ),
 			'method'     => 'email',
 			'user_id'    => (int) $user->ID,
 			'email_sent' => false,
-			'reset_link' => $reset_link,
 		);
 	}
 

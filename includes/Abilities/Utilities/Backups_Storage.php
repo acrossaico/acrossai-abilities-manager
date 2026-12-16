@@ -16,8 +16,13 @@ defined( 'ABSPATH' ) || exit;
  * Single point of truth for the two managed directories used by the Zip_*
  * abilities:
  *
- *   - wp-content/uploads/acrossai-backups/  → finalized zip archives
- *   - wp-content/uploads/acrossai-staging/  → in-progress chunked uploads
+ *   - wp-content/uploads/acrossai-backups/{segment}/  → finalized zip archives
+ *   - wp-content/uploads/acrossai-staging/{segment}/  → in-progress chunked uploads
+ *
+ * `{segment}` is 32 characters of CSPRNG output, generated once per site and
+ * kept in an option. uploads/ is served by the web server and the `.htaccess`
+ * written below only binds Apache, so the segment — not the deny file — is
+ * what keeps an archive unreachable to anyone who was not handed its URL.
  *
  * The directories are hardened on first use with `.htaccess` (deny access) and
  * an empty `index.php` to prevent directory listing / PHP execution. Every
@@ -29,6 +34,9 @@ final class Backups_Storage {
 
 	public const BACKUPS_DIR = 'acrossai-backups';
 	public const STAGING_DIR = 'acrossai-staging';
+
+	/** Option holding the random path segment both managed dirs sit inside. */
+	private const PATH_SEGMENT_OPTION = 'acrossai_backups_path_segment';
 
 	/**
 	 * Absolute path to the finalized-backups directory. Creates + hardens on
@@ -50,7 +58,7 @@ final class Backups_Storage {
 		if ( ! empty( $uploads['error'] ) || empty( $uploads['baseurl'] ) ) {
 			return false;
 		}
-		return trailingslashit( $uploads['baseurl'] ) . self::BACKUPS_DIR;
+		return trailingslashit( $uploads['baseurl'] ) . self::BACKUPS_DIR . '/' . self::path_segment();
 	}
 
 	/**
@@ -63,14 +71,16 @@ final class Backups_Storage {
 	}
 
 	/**
-	 * Generate a filename for a new backup: `{slug}-{unix-timestamp}-{ms}.zip`.
+	 * Generate a filename for a new backup:
+	 * `{slug}-{unix-timestamp}-{ms}-{random}.zip`.
 	 *
 	 * The slug segment is the sanitized target descriptor (`hello-dolly` for a
 	 * plugin, sanitized filename hint for uploads, etc.). When the caller
 	 * doesn't supply one, we fall back to the sanitized $target_type so we
 	 * always have a base word (e.g. `uploads-...zip`, `mu-plugins-...zip`).
-	 * The timestamp + millisecond suffix guarantees two back-to-back calls
-	 * for the same target don't overwrite each other.
+	 * The timestamp + millisecond suffix keeps the name readable and ordered;
+	 * the random segment is what two back-to-back calls for the same target
+	 * (and anyone trying to guess the archive's URL) actually run into.
 	 *
 	 * The `.` separator between path characters is replaced with `-` so
 	 * callers can never smuggle in a path segment through the slug.
@@ -80,7 +90,7 @@ final class Backups_Storage {
 
 		list( $unix, $ms ) = self::filename_time_segments();
 
-		return $slug . '-' . $unix . '-' . $ms . '.zip';
+		return $slug . '-' . $unix . '-' . $ms . '-' . self::filename_random_segment() . '.zip';
 	}
 
 	/**
@@ -111,6 +121,16 @@ final class Backups_Storage {
 		$unix = (int) floor( $now );
 		$ms   = (int) floor( ( $now - $unix ) * 1000 );
 		return array( (string) $unix, str_pad( (string) $ms, 3, '0', STR_PAD_LEFT ) );
+	}
+
+	/**
+	 * The unguessable part of a backup filename: 32 characters of CSPRNG
+	 * output. The time segments above are readable but reconstructible from
+	 * the clock, so this — never the timestamp — is what stops someone who
+	 * knows roughly when a backup was taken from fetching it by name.
+	 */
+	private static function filename_random_segment(): string {
+		return wp_generate_password( 32, false, false );
 	}
 
 	/**
@@ -303,7 +323,8 @@ final class Backups_Storage {
 
 	/**
 	 * Ensure the given managed sub-dir exists inside uploads/ with hardening
-	 * files. Returns the absolute path or false on failure.
+	 * files. Returns the absolute path of the random segment inside it, which
+	 * is where every managed file lives, or false on failure.
 	 *
 	 * @return string|false
 	 */
@@ -312,17 +333,44 @@ final class Backups_Storage {
 		if ( ! empty( $uploads['error'] ) || empty( $uploads['basedir'] ) ) {
 			return false;
 		}
-		$dir = trailingslashit( (string) $uploads['basedir'] ) . $subdir;
+		$parent = trailingslashit( (string) $uploads['basedir'] ) . $subdir;
+		$dir    = $parent . '/' . self::path_segment();
 		if ( ! wp_mkdir_p( $dir ) ) {
 			return false;
 		}
 
+		self::harden_dir( $parent );
+		self::harden_dir( $dir );
+		return $dir;
+	}
+
+	/**
+	 * The per-site random path segment both managed dirs sit inside. Generated
+	 * on first use and stored in an option so every later call — and every
+	 * URL already handed to a caller — resolves to the same directory.
+	 */
+	private static function path_segment(): string {
+		$segment = (string) get_option( self::PATH_SEGMENT_OPTION, '' );
+		if ( 1 !== preg_match( '/^[A-Za-z0-9]{32}$/', $segment ) ) {
+			$segment = wp_generate_password( 32, false, false );
+			update_option( self::PATH_SEGMENT_OPTION, $segment, false );
+		}
+		return $segment;
+	}
+
+	/**
+	 * Write the hardening files into one managed directory if they are not
+	 * already there. Applied to the named sub-dir AND to the random segment
+	 * inside it, so neither level can be listed.
+	 */
+	private static function harden_dir( string $dir ): void {
 		$htaccess = $dir . '/.htaccess';
 		if ( ! file_exists( $htaccess ) ) {
 			// Block PHP execution and disable directory listing, but allow
 			// direct downloads of the finalized .zip files so the URLs returned
-			// by Create_Zip_Backup / Download_Zip_Backup remain fetchable. Random filenames
-			// provide the enumeration defense.
+			// by Create_Zip_Backup / Download_Zip_Backup remain fetchable. Random
+			// filenames inside a random path segment provide the enumeration
+			// defense, on every web server rather than only on Apache.
 			$rules = "Options -Indexes\n"
 				. "<FilesMatch \"\\.(php|phtml|phar|pl|py|jsp|asp|htm|html|shtml)$\">\n"
 				. "\tDeny from all\n"
@@ -336,6 +384,5 @@ final class Backups_Storage {
 		if ( ! file_exists( $index_php ) ) {
 			@file_put_contents( $index_php, "<?php\n// Silence is golden.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged
 		}
-		return $dir;
 	}
 }

@@ -13,8 +13,9 @@
  *     (all 10 abilities).
  *
  * Both storage locations get a `.htaccess` (`Deny from all`) on first
- * creation. Retention is amortised via a 1-in-10 wp_rand trigger inside
- * write_log() — no separate WP-Cron event.
+ * creation — which binds Apache only, so wp-config.php is never copied into
+ * the backup dir at all; see write_backup(). Retention is amortised via a
+ * 1-in-10 wp_rand trigger inside write_log() — no separate WP-Cron event.
  *
  * See specs/094-file-manager-audit-log/ for the full spec, contracts, and
  * quickstart probes. See also the reference implementation at
@@ -53,6 +54,15 @@ final class Audit_Trail {
 
 	/** Amortised cleanup trigger: 1-in-N per log write. Reference plugin uses 10. */
 	private const CLEANUP_DIE_ROLL = 10;
+
+	/**
+	 * Basenames whose pre-image is never copied — see write_backup().
+	 *
+	 * @var array<int,string>
+	 */
+	private const NEVER_BACKED_UP = array(
+		'wp-config.php',
+	);
 
 	/* -------------------------------------------------------------------- */
 	/* Path accessors                                                        */
@@ -110,12 +120,24 @@ final class Audit_Trail {
 	 * for null, "FAILED (...)" for false, the path for success) and proceed
 	 * with the primary write regardless.
 	 *
+	 * Returns false without copying anything for the files in
+	 * NEVER_BACKED_UP: the backup dir sits under wp-content, which the web
+	 * server serves, and the `.htaccess` guard written here binds Apache
+	 * only. A pre-image of wp-config.php would therefore park the database
+	 * credentials and the auth salts in cleartext under a name derived from
+	 * the clock — no pre-image is worth handing those out, so the copy is
+	 * refused and the caller logs a failed backup.
+	 *
 	 * @param string              $absolute_path Absolute path of the pre-image target.
 	 * @param array<string,mixed> $opts          Reserved for future use.
 	 * @return string|false|null
 	 */
 	public static function write_backup( string $absolute_path, array $opts = array() ): string|false|null {
 		unset( $opts ); // reserved.
+		if ( in_array( strtolower( basename( $absolute_path ) ), self::NEVER_BACKED_UP, true ) ) {
+			return false;
+		}
+
 		$snapshot = Hardening_Settings::get_backup_audit();
 		if ( empty( $snapshot['backup_enabled'] ) ) {
 			return null;

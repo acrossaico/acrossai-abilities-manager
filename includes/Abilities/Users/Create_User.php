@@ -34,7 +34,7 @@ class Create_User extends Ability_Definition {
 				'category'            => 'acrossai-users',
 				'execute_callback'    => array( $this, 'execute' ),
 				'permission_callback' => static function (): bool {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'create_users' );
 				},
 				'input_schema'        => array(
 					'type'                 => 'object',

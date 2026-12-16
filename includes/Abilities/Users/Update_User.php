@@ -36,7 +36,7 @@ class Update_User extends Ability_Definition {
 				'category'            => 'acrossai-users',
 				'execute_callback'    => array( $this, 'execute' ),
 				'permission_callback' => static function (): bool {
-					return current_user_can( 'manage_options' );
+					return current_user_can( 'edit_users' );
 				},
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -144,6 +144,32 @@ class Update_User extends Ability_Definition {
 				/* translators: %s: user identifier */
 				'message' => sprintf( __( 'No user found matching "%s".', 'acrossai-abilities-manager' ), (string) $input['user'] ),
 			);
+		}
+
+		// Per-target gate: core withholds edit_user for a target the caller may not touch
+		// (a super admin, or any user when the caller lacks manage_network_users).
+		if ( ! current_user_can( 'edit_user', (int) $user->ID ) ) {
+			return array(
+				'success' => false,
+				/* translators: %s: user login */
+				'message' => sprintf( __( 'You are not allowed to edit the user "%s".', 'acrossai-abilities-manager' ), $user->user_login ),
+			);
+		}
+
+		// Refuse protected user_meta before a single field is written: these keys are the role and
+		// credential stores, not profile data, and update_user_meta() would bypass every role check.
+		if ( ! empty( $input['meta'] ) && ( is_array( $input['meta'] ) || is_object( $input['meta'] ) ) ) {
+			$refused_meta = User_Helpers::refused_meta_keys( (array) $input['meta'] );
+			if ( ! empty( $refused_meta ) ) {
+				return array(
+					'success' => false,
+					'message' => sprintf(
+						/* translators: %s: comma-separated list of refused user_meta keys */
+						__( 'Refused to write protected user_meta: %s. Nothing was changed. Roles and capabilities are set with "set_roles", "add_roles" or "remove_roles"; application passwords and login sessions are not writable here.', 'acrossai-abilities-manager' ),
+						implode( ', ', $refused_meta )
+					),
+				);
+			}
 		}
 
 		$update    = array( 'ID' => $user->ID );

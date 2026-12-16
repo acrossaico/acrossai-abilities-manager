@@ -414,6 +414,21 @@
 		<testsuite name="core-pin-applicability-unit">
 			<file>tests/phpunit/abilities/Test_Core_Pin_Applicability.php</file>
 		</testsuite>
+		<testsuite name="manager-rest-detection-unit">
+			<file>tests/phpunit/Modules/Abilities/Test_Manager_Rest_Request_Detection.php</file>
+		</testsuite>
+		<testsuite name="edit-wp-config-injection-unit">
+			<file>tests/phpunit/abilities/Test_Edit_Wp_Config_Value_Injection.php</file>
+		</testsuite>
+		<testsuite name="zip-backup-storage-exposure-unit">
+			<file>tests/phpunit/abilities/Test_Zip_Backup_Storage_Exposure.php</file>
+		</testsuite>
+		<testsuite name="user-abilities-capability-gates-unit">
+			<file>tests/phpunit/abilities/Test_User_Abilities_Capability_Gates.php</file>
+		</testsuite>
+		<testsuite name="update-user-protected-meta-unit">
+			<file>tests/phpunit/abilities/Test_Update_User_Protected_Meta.php</file>
+		</testsuite>
 		<testsuite name="site-health-admin-includes-unit">
 			<file>tests/phpunit/abilities/Test_Site_Health_Admin_Includes.php</file>
 		</testsuite>

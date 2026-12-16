@@ -58,10 +58,12 @@ class Test_Add_User_Capability extends WP_UnitTestCase {
 		$this->assertStringContainsString( "'acrossai-users'", $src );
 	}
 
-	public function test_permission_callback_gates_on_manage_options(): void {
+	public function test_permission_callback_gates_on_promote_users(): void {
+		// Granting a capability is a promotion, so promote_users is the capability core uses —
+		// not manage_options, which a multisite subsite administrator already holds.
 		$src = $this->sources['add_user_cap'];
 		$this->assertMatchesRegularExpression(
-			"/'permission_callback'\s*=>\s*static function\s*\(\s*\)\s*:\s*bool\s*\{\s*return current_user_can\(\s*'manage_options'\s*\);\s*\}/",
+			"/'permission_callback'\s*=>\s*static function\s*\(\s*\)\s*:\s*bool\s*\{\s*return current_user_can\(\s*'promote_users'\s*\);\s*\}/",
 			$src
 		);
 	}

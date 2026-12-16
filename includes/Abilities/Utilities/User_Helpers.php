@@ -141,17 +141,63 @@ class User_Helpers {
 	}
 
 	/**
+	 * Which of a caller's meta keys a user writer must refuse, in their written form.
+	 *
+	 * `wp_capabilities` and `wp_user_level` ARE the role store, so writing them is a role change
+	 * that skips every role check: the literal, unprefixed key resolves to blog 1 — the network's
+	 * primary site — so on multisite a subsite administrator could promote themselves there. The
+	 * suffix match covers every blog prefix (`wp_2_capabilities`) and every custom `$table_prefix`.
+	 * `_application_passwords` and `session_tokens` are credential stores, where a forged entry is
+	 * a standing login. Roles belong in the ability's own role inputs, which validate the slug and
+	 * go through WP_User.
+	 *
+	 * Keys are sanitized here exactly as apply_meta() sanitizes them before writing, so a key
+	 * smuggled past the match as `wp_capab<x>ilities` is still caught.
+	 *
+	 * @param array<string, mixed> $meta Caller-supplied key => value map.
+	 * @return string[] Refused keys, sanitized.
+	 */
+	public static function refused_meta_keys( array $meta ): array {
+		$refused = array();
+		foreach ( array_keys( $meta ) as $key ) {
+			$key = sanitize_text_field( (string) $key );
+			if ( '' === $key ) {
+				continue;
+			}
+			if ( in_array( $key, array( 'session_tokens', '_application_passwords' ), true )
+				|| preg_match( '/(?:^|_)(?:capabilities|user_level)$/i', $key )
+				|| is_protected_meta( $key, 'user' )
+			) {
+				$refused[] = $key;
+			}
+		}
+		return $refused;
+	}
+
+	/**
 	 * Bulk-apply a "meta" map ($key => $value) using update_user_meta.
 	 * String values that look like JSON are decoded.
+	 *
+	 * A payload that reaches for the role or credential stores is refused whole and nothing is
+	 * written, mirroring how Update_User::apply_role_changes() validates every slug before it
+	 * mutates anything.
 	 *
 	 * @param int                  $user_id
 	 * @param array<string, mixed> $meta
 	 * @param array<mixed,mixed>   $input Ability input payload; forwarded to Slash_Input::slash() so the caller's apply_wp_slash flag governs whether values are slashed. Defaults to empty (= slash on, matches WP core wp_unslash contract).
-	 * @return array{updated: string[], failed: string[]}
+	 * @return array{updated: string[], failed: string[], refused: string[]}
 	 */
 	public static function apply_meta( int $user_id, array $meta, array $input = array() ): array {
 		$updated = array();
 		$failed  = array();
+		$refused = self::refused_meta_keys( $meta );
+		if ( ! empty( $refused ) ) {
+			return array(
+				'updated' => $updated,
+				'failed'  => $failed,
+				'refused' => $refused,
+			);
+		}
 		foreach ( $meta as $key => $value ) {
 			$key = sanitize_text_field( (string) $key );
 			if ( '' === $key ) {
@@ -168,6 +214,7 @@ class User_Helpers {
 		return array(
 			'updated' => $updated,
 			'failed'  => $failed,
+			'refused' => $refused,
 		);
 	}
 
